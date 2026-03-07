@@ -12,6 +12,7 @@ app.use(
 const STATUS = Object.freeze({
   ONLINE: "ONLINE",
   OFFLINE: "OFFLINE",
+  SLEEPING: "SLEEPING",
 });
 
 const USERS = JSON.parse(process.env.USERS || "{}");
@@ -61,16 +62,26 @@ app.get("/all", async (req, res) => {
   let devices = await result.json();
   let onlineDevices = devices.data.map((device) => device.id);
   let resp = [];
-  Object.entries(USERS).forEach(([name, users]) => {
+  for (const [name, users] of Object.entries(USERS)) {
     let online = users.deviceIds.some((deviceId) =>
       onlineDevices.includes(deviceId),
     );
+
+    let status = online ? STATUS.ONLINE : STATUS.OFFLINE;
+
+    if (status === STATUS.ONLINE && users.sleepState) {
+      let sleeping = await fetchSleeping(name, users);
+      if (sleeping) {
+        status = STATUS.SLEEPING;
+      }
+    }
+
     resp.push({
       name: name,
-      status: online ? STATUS.ONLINE : STATUS.OFFLINE,
+      status: status,
       color: `${USERS[name].color}`,
     });
-  });
+  }
 
   res.send(resp);
 });
@@ -88,4 +99,30 @@ const fetchClients = async () => {
       },
     },
   );
+};
+
+const fetchSleeping = async (name, users) => {
+  if (
+    !process.env.HOME_ASSISTANT_BASE_URL ||
+    !process.env.HOME_ASSISTANT_API_KEY ||
+    !users.sleepState
+  ) {
+    return false;
+  }
+
+  let sleepStateResp;
+  try {
+    sleepStateResp = await fetch(
+      `${process.env.HOME_ASSISTANT_BASE_URL || "https://localhost:8123"}/api/states/${users.sleepState}`,
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.HOME_ASSISTANT_API_KEY}`,
+        },
+      },
+    );
+    sleepStateResp = await sleepStateResp.json();
+  } catch (err) {
+    console.log("Failed to fetch sleep state for", name);
+  }
+  return sleepStateResp?.state === "on";
 };
