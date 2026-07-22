@@ -122,7 +122,7 @@ const fetchSleeping = async (name, users) => {
     );
     sleepStateResp = await sleepStateResp.json();
   } catch (err) {
-    console.log("Failed to fetch sleep state for", name);
+    console.log("Failed to fetch sleep state for", name, err);
   }
   return sleepStateResp?.state === "on";
 };
