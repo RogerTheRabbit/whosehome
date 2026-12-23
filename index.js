@@ -51,6 +51,19 @@ app.get("/", async (req, res) => {
 });
 
 app.get("/all", async (req, res) => {
+  let resp = [];
+
+  if (await isDemoModeOn()) {
+    for (const [name, _] of Object.entries(USERS)) {
+      resp.push({
+        name: name,
+        status: STATUS.ONLINE,
+        color: `${USERS[name].color}`,
+      });
+    }
+    return res.send(resp);
+  }
+
   let result;
   try {
     result = await fetchClients();
@@ -61,7 +74,6 @@ app.get("/all", async (req, res) => {
 
   let devices = await result.json();
   let onlineDevices = devices.data.map((device) => device.id);
-  let resp = [];
   for (const [name, users] of Object.entries(USERS)) {
     let online = users.deviceIds.some((deviceId) =>
       onlineDevices.includes(deviceId),
@@ -122,7 +134,35 @@ const fetchSleeping = async (name, users) => {
     );
     sleepStateResp = await sleepStateResp.json();
   } catch (err) {
-    console.log("Failed to fetch sleep state for", name, err);
+    console.error("Failed to fetch sleep state for", name, err);
   }
   return sleepStateResp?.state === "on";
 };
+
+const isDemoModeOn = async () => {
+  if (
+    !process.env.HOME_ASSISTANT_BASE_URL ||
+    !process.env.HOME_ASSISTANT_API_KEY ||
+    !process.env.HOME_ASSISTANT_DEMO_MODE
+  ) {
+    console.debug(`Skipping isDemoModeOne: One of the following is not set: HOME_ASSISTANT_BASE_URL (${process.env.HOME_ASSISTANT_BASE_URL}), HOME_ASSISTANT_API_KEY (${process.env.HOME_ASSISTANT_API_KEY ? "set" : "unset"}), HOME_ASSISTANT_DEMO_MODE ${process.env.HOME_ASSISTANT_DEMO_MODE}`)
+    return false;
+  }
+
+  let isDemoModeOn;
+  try {
+    isDemoModeOn = await fetch(
+      `${process.env.HOME_ASSISTANT_BASE_URL || "https://localhost:8123"}/api/states/${process.env.HOME_ASSISTANT_DEMO_MODE}`,
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.HOME_ASSISTANT_API_KEY}`,
+        },
+      },
+    );
+    isDemoModeOn = await isDemoModeOn.json();
+  } catch (err) {
+    console.error("Failed to demo mode state", err);
+  }
+  return isDemoModeOn?.state === "on";
+};
+
